@@ -1,0 +1,177 @@
+﻿<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <title>SafePass Pro</title>
+    <style>
+        :root {
+            --bg: #121212; --card: #1e1e1e; --text: #ffffff; --accent: #0a84ff; --nav-bg: #1c1c1e;
+        }
+        body.light {
+            --bg: #f2f2f7; --card: #ffffff; --text: #000000; --accent: #007aff; --nav-bg: #ffffff;
+        }
+        body {
+            font-family: -apple-system, sans-serif;
+            background: var(--bg); color: var(--text);
+            margin: 0; padding: 20px 20px 100px 20px;
+            transition: 0.3s;
+        }
+        .screen { display: none; }
+        .active { display: block; }
+        
+        .card { 
+            background: var(--card); border-radius: 12px; padding: 15px; 
+            margin-bottom: 10px; border: 1px solid #33333333;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        input { 
+            width: 100%; padding: 12px; margin: 8px 0; border-radius: 10px; 
+            border: 1px solid #444; background: var(--card); color: var(--text); box-sizing: border-box;
+        }
+
+        .btn { 
+            width: 100%; padding: 14px; background: var(--accent); color: white; 
+            border: none; border-radius: 12px; font-weight: bold; margin-top: 10px;
+        }
+
+        /* Навигация снизу */
+        .nav {
+            position: fixed; bottom: 0; left: 0; width: 100%; height: 70px;
+            background: var(--nav-bg); display: flex; justify-content: space-around;
+            align-items: center; border-top: 1px solid #33333333;
+        }
+        .nav-item { background: none; border: none; color: #888; font-size: 12px; cursor: pointer; }
+        .nav-item.active-nav { color: var(--accent); }
+
+        /* Стили для паролей */
+        .group-title { font-size: 18px; font-weight: bold; margin: 15px 0 5px 5px; color: var(--accent); }
+        .pass-row { 
+            padding: 10px 0; border-bottom: 1px solid #33333333; 
+            cursor: pointer; display: flex; justify-content: space-between;
+        }
+        .pass-row:last-child { border-bottom: none; }
+        .hidden-pass { background: #444; color: #444; border-radius: 4px; padding: 0 5px; }
+        .visible-pass { background: none; color: var(--accent); }
+    </style>
+</head>
+<body class="dark">
+
+    <div id="auth-screen" class="screen active">
+        <div style="margin-top: 100px; text-align: center;">
+            <span style="font-size: 64px;">🛡️</span>
+            <h2>SafePass Pro</h2>
+            <input type="password" id="masterKey" placeholder="Ваш секретный код">
+            <button class="btn" onclick="unlock()">ВОЙТИ</button>
+        </div>
+    </div>
+
+    <div id="home-screen" class="screen">
+        <h2>Мои сейфы</h2>
+        <div id="passwordGroups"></div>
+    </div>
+
+    <div id="add-screen" class="screen">
+        <h2>Добавить пароль</h2>
+        <div class="card">
+            <input type="text" id="siteName" placeholder="Сервис (например: Gmail)">
+            <input type="text" id="siteLogin" placeholder="Логин/Email">
+            <input type="password" id="sitePass" placeholder="Пароль">
+            <button class="btn" onclick="addPassword()">СОХРАНИТЬ</button>
+        </div>
+    </div>
+
+    <div id="settings-screen" class="screen">
+        <h2>Настройки</h2>
+        <div class="card">
+            <p>Тема оформления</p>
+            <button class="btn" style="background: #555;" onclick="toggleTheme()">Сменить тему Светлая/Темная</button>
+        </div>
+        <button class="btn" style="background: #ff453a; margin-top: 50px;" onclick="location.reload()">Выйти и заблокировать</button>
+    </div>
+
+    <nav class="nav" id="bottom-nav" style="display: none;">
+        <button class="nav-item active-nav" onclick="showScreen('home-screen', this)">🏠<br>Главная</button>
+        <button class="nav-item" onclick="showScreen('add-screen', this)">➕<br>Добавить</button>
+        <button class="nav-item" onclick="showScreen('settings-screen', this)">⚙️<br>Настройки</button>
+    </nav>
+
+    <script>
+        let passwords = JSON.parse(localStorage.getItem('safe_v2') || '[]');
+
+        function unlock() {
+            if (document.getElementById('masterKey').value.length > 0) {
+                document.getElementById('auth-screen').classList.remove('active');
+                document.getElementById('home-screen').classList.add('active');
+                document.getElementById('bottom-nav').style.display = 'flex';
+                render();
+            }
+        }
+
+        function showScreen(screenId, btn) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(screenId).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active-nav'));
+            btn.classList.add('active-nav');
+        }
+
+        function addPassword() {
+            const name = document.getElementById('siteName').value.trim();
+            const login = document.getElementById('siteLogin').value.trim();
+            const pass = document.getElementById('sitePass').value;
+
+            if (name && pass) {
+                passwords.push({ name, login, pass, id: Date.now() });
+                localStorage.setItem('safe_v2', JSON.stringify(passwords));
+                alert("Сохранено!");
+                document.getElementById('siteName').value = "";
+                document.getElementById('sitePass').value = "";
+                render();
+                showScreen('home-screen', document.querySelectorAll('.nav-item')[0]);
+            }
+        }
+
+        function render() {
+            const container = document.getElementById('passwordGroups');
+            container.innerHTML = "";
+            
+            // Сортировка и группировка по названию (приводим к нижнему регистру для сравнения)
+            const groups = {};
+            passwords.forEach(p => {
+                const key = p.name.toUpperCase();
+                if (!groups[key]) groups[key] = [];
+                groups[key].push(p);
+            });
+
+            for (let name in groups) {
+                let groupHTML = `<div class="group-title">${name}</div><div class="card">`;
+                groups[name].forEach(item => {
+                    groupHTML += `
+                        <div class="pass-row" onclick="togglePass(this)">
+                            <div>
+                                <small style="color:gray">${item.login || 'нет логина'}</small><br>
+                                <span class="pass-text hidden-pass">${item.pass}</span>
+                            </div>
+                            <span style="font-size:12px">👁️</span>
+                        </div>
+                    `;
+                });
+                groupHTML += `</div>`;
+                container.innerHTML += groupHTML;
+            }
+        }
+
+        function togglePass(el) {
+            const span = el.querySelector('.pass-text');
+            span.classList.toggle('hidden-pass');
+            span.classList.toggle('visible-pass');
+        }
+
+        function toggleTheme() {
+            document.body.classList.toggle('light');
+        }
+    </script>
+</body>
+</html>
